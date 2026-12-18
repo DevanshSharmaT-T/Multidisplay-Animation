@@ -40,6 +40,12 @@
   #slots button.mine { border-color: #4cd17a; }
   #slots button:disabled { opacity: .35; cursor: not-allowed; }
   #msg { min-height: 20px; margin-top: 14px; color: #ffb4b4; font-size: 14px; }
+
+  #badge { position: fixed; left: 16px; top: 16px; z-index: 5; background: var(--panel); padding: 10px 14px; border-radius: 12px;
+    font-size: 14px; display: flex; gap: 12px; align-items: center; }
+  #badge.hidden { display: none; }
+  #badge button { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.3); border-radius: 8px;
+    padding: 4px 10px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -104,6 +110,11 @@
   </div>
 </div>
 
+<div id="badge" class="hidden">
+  <span id="badgeText"></span>
+  <button id="changeBtn" type="button">Change screen</button>
+</div>
+
 <script>
 (() => {
   // ---- Tunables ----
@@ -132,6 +143,7 @@
 
   const $ = (id) => document.getElementById(id);
   const picker = $("picker"), slotsEl = $("slots"), msg = $("msg");
+  const badge = $("badge"), badgeText = $("badgeText");
   const santa = $("santa");
   const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -245,6 +257,7 @@
   function showPicker(text = "") {
     mySlot = null;
     picker.classList.remove("hidden");
+    badge.classList.add("hidden");
     msg.textContent = text;
     refreshPicker();
   }
@@ -260,7 +273,19 @@
     total = data.total;
     store.set("santa.slot", String(slot));
     picker.classList.add("hidden");
+    badge.classList.remove("hidden");
+    updateBadge();
     return true;
+  }
+
+  async function release() {
+    store.del("santa.slot");
+    await api("/api/release", { deviceId }).catch(() => {});
+    showPicker();
+  }
+
+  function updateBadge() {
+    badgeText.textContent = `Screen ${mySlot} of ${total}`;
   }
 
   // ---- Heartbeat / state polling ----
@@ -273,9 +298,15 @@
       const { ok, data } = await api("/api/heartbeat", { slot: mySlot, deviceId });
       if (!ok) { store.del("santa.slot"); showPicker(`Screen ${mySlot} was taken by another device. Pick again.`); return; }
       total = data.total;
+      updateBadge();
     } catch {}
   }, 3000);
   setInterval(syncClock, 60000);
+  addEventListener("pagehide", () => {
+    if (mySlot != null) navigator.sendBeacon("/api/release", new Blob([JSON.stringify({ deviceId })], { type: "application/json" }));
+  });
+
+  $("changeBtn").onclick = release;
 
   // ---- Snow ----
   const canvas = $("snow"), ctx = canvas.getContext("2d");
