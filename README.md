@@ -2,17 +2,38 @@
 
 Santa flies his sleigh and reindeer from the left edge of screen 1 to the right edge of screen n, one monitor after another, then loops.
 
-## Run
+## Build
 
-Needs Go 1.22+. The page in `public/` is embedded into the binary.
+Needs Go 1.22+. The page in `public/` is embedded, so each binary is self-contained.
 
 ```sh
-go run .
-PORT=3000 MAX_SLOTS=24 go run .
+./build.sh           # -> dist/santa-walk-{linux,windows,darwin}-{amd64,arm64}
+go run .             # or run straight from source
+```
+
+## Run
+
+Copy the binary for the server machine's platform and run it. Nothing else needs installing.
+
+```sh
+./santa-walk-linux-amd64
+PORT=3000 MAX_SLOTS=24 ./santa-walk-linux-amd64
 ```
 
 On each monitor, open `http://<server-ip>:8080/` and pick its screen number.
 A number already held by another device is greyed out and can't be picked.
+The chosen number is remembered, so reloading the page reclaims it.
+Each browser tab or window counts as its own device, so one PC can drive several monitors.
+
+## Options (URL params)
+
+| Param  | Default | Meaning                                             |
+|--------|---------|-----------------------------------------------------|
+| `slot` | –       | Claim this screen number straight away (kiosk mode) |
+| `pass` | `9`     | Seconds for the sleigh to cross one screen               |
+| `gap`  | `2`     | Seconds of pause after the last screen              |
+
+Example: `http://192.168.1.20:8080/?slot=3&pass=7`
 
 ## How it works
 
@@ -21,5 +42,4 @@ A number already held by another device is greyed out and can't be picked.
 - The flight spans screens 1 to the highest claimed number.
 - Every page syncs its clock to the server, so all screens agree on where Santa is.
   The reindeer gallop and the swooping flight path use the same clock, so the sleigh lines up across the seam.
-- The moon shows on the last screen only, and a small town runs along the bottom of every screen.
 - Move the mouse to show the controls; they hide after 4s.
