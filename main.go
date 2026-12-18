@@ -1,6 +1,6 @@
 // Santa Walk — single-binary coordination server.
 // Each monitor opens http://<host>:<PORT>/ and claims a screen slot (1..n).
-// A slot held by one device cannot be claimed by another.
+// A slot held by one device cannot be claimed by another until its heartbeat goes stale.
 package main
 
 import (
@@ -18,6 +18,8 @@ import (
 
 //go:embed public
 var publicFS embed.FS
+
+const staleAfter = 15 * time.Second
 
 type holder struct {
 	deviceID string
@@ -57,8 +59,18 @@ func envInt(key string, def int) int {
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
+// pruneStale must be called with mu held.
+func pruneStale() {
+	for s, h := range slots {
+		if time.Since(h.lastSeen) > staleAfter {
+			delete(slots, s)
+		}
+	}
+}
+
 // snapshot must be called with mu held.
 func snapshot() stateResp {
+	pruneStale()
 	taken := make([]takenSlot, 0, len(slots))
 	for s, h := range slots {
 		taken = append(taken, takenSlot{s, h.deviceID})
@@ -106,6 +118,7 @@ func main() {
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		pruneStale()
 		if h, ok := slots[req.Slot]; ok && h.deviceID != req.DeviceID {
 			st := snapshot()
 			st.Error = "slot already taken"
@@ -113,6 +126,26 @@ func main() {
 			return
 		}
 		slots[req.Slot] = &holder{req.DeviceID, time.Now()}
+		sendJSON(w, 200, snapshot())
+	})
+
+	mux.HandleFunc("POST /api/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		req := readReq(r)
+		mu.Lock()
+		defer mu.Unlock()
+		h, ok := slots[req.Slot]
+		switch {
+		case !ok:
+			// Slot went stale or the server restarted: take it back.
+			slots[req.Slot] = &holder{req.DeviceID, time.Now()}
+		case h.deviceID != req.DeviceID:
+			st := snapshot()
+			st.Error = "slot lost"
+			sendJSON(w, 409, st)
+			return
+		default:
+			h.lastSeen = time.Now()
+		}
 		sendJSON(w, 200, snapshot())
 	})
 
