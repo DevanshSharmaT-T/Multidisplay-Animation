@@ -43,3 +43,12 @@ Example: `http://192.168.1.20:8080/?slot=3&pass=7`
 - Every page syncs its clock to the server, so all screens agree on where Santa is.
   The reindeer gallop and the swooping flight path use the same clock, so the sleigh lines up across the seam.
 - Move the mouse to show the controls; they hide after 4s.
+
+## Docs
+
+- [Configuration](docs/configuration.md): environment variables and URL parameters
+- [Deployment](docs/deployment.md): firewall, kiosk setup, running as a service
+- [Troubleshooting](docs/troubleshooting.md)
+- [Architecture](docs/architecture.md): slot tracking, clock sync, flight path math
+- [HTTP API](docs/api.md)
+- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
