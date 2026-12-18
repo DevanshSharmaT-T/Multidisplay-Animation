@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa Walk</title>
+<style>
+  :root {
+    --sky-top: #0b1033;
+    --sky-bottom: #2a3a78;
+    --snow: #f4f7ff;
+    --panel: rgba(10, 14, 40, 0.88);
+    --accent: #e23b3b;
+    --text: #eef1ff;
+    --muted: #8f97c4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky-top); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #scene { position: fixed; inset: 0; background: linear-gradient(var(--sky-top), var(--sky-bottom) 75%); }
+  #snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18vh;
+    background: linear-gradient(#e8eeff, #c9d4f5); }
+
+  #picker { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  #picker.hidden { display: none; }
+  .card { background: var(--panel); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 28px;
+    max-width: 640px; width: 100%; backdrop-filter: blur(6px); }
+  .card h1 { margin: 0 0 6px; font-size: 26px; }
+  .card p { margin: 0 0 20px; color: var(--muted); line-height: 1.45; }
+  #slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px; }
+  #slots button { aspect-ratio: 1; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
+    color: var(--text); font-size: 24px; font-weight: 700; cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px; }
+  #slots button small { font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  #slots button:hover:not(:disabled) { border-color: var(--accent); }
+  #slots button.next { border-color: var(--accent); background: rgba(226,59,59,.18); }
+  #slots button.mine { border-color: #4cd17a; }
+  #slots button:disabled { opacity: .35; cursor: not-allowed; }
+  #msg { min-height: 20px; margin-top: 14px; color: #ffb4b4; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="scene">
+  <canvas id="snow"></canvas>
+  <div id="ground"></div>
+</div>
+
+<div id="picker" class="hidden">
+  <div class="card">
+    <h1>🎅 Santa Walk</h1>
+    <p>Pick this monitor's position in the row. Santa flies his sleigh from screen 1 → 2 → … → n, left to right.
+       Screens already held by another device can't be picked.</p>
+    <div id="slots"></div>
+    <div id="msg"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Per-tab storage: one PC often drives several monitors with one browser window each,
+  // so every tab must be its own "device". sessionStorage survives a reload of the tab.
+  const store = {
+    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+    del(k) { try { sessionStorage.removeItem(k); } catch {} },
+  };
+
+  // A fresh id per page load, so a duplicated tab (which copies sessionStorage) can't share it.
+  const deviceId = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
+
+  let mySlot = null;
+  let total = 0;
+  let clockOffset = 0; // serverTime - Date.now()
+  let lastState = null;
+
+  const $ = (id) => document.getElementById(id);
+  const picker = $("picker"), slotsEl = $("slots"), msg = $("msg");
+
+  async function api(path, payload) {
+    const res = await fetch(path, payload ? {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    } : { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  // ---- Clock sync: pick the sample with the lowest round trip ----
+  async function syncClock() {
+    let best = null;
+    for (let i = 0; i < 6; i++) {
+      const t0 = Date.now();
+      try {
+        const { data } = await api("/api/time");
+        const t1 = Date.now();
+        const rtt = t1 - t0;
+        if (!best || rtt < best.rtt) best = { rtt, offset: data.serverTime + rtt / 2 - t1 };
+      } catch {}
+    }
+    if (best) clockOffset = best.offset;
+  }
+  const now = () => Date.now() + clockOffset;
+
+  // ---- Picker ----
+  function renderPicker(state) {
+    lastState = state;
+    const takenBy = new Map(state.taken.map((t) => [t.slot, t.deviceId]));
+    let next = 1;
+    while (takenBy.has(next) && takenBy.get(next) !== deviceId) next++;
+    slotsEl.innerHTML = "";
+    for (let s = 1; s <= state.maxSlots; s++) {
+      const b = document.createElement("button");
+      const owner = takenBy.get(s);
+      const mine = owner === deviceId;
+      b.innerHTML = `${s}<small>${mine ? "this device" : owner ? "taken" : s === next ? "next" : "free"}</small>`;
+      if (owner && !mine) b.disabled = true;
+      if (mine) b.classList.add("mine");
+      else if (s === next) b.classList.add("next");
+      b.onclick = () => claim(s, true);
+      slotsEl.appendChild(b);
+    }
+  }
+
+  async function refreshPicker() {
+    try { const { data } = await api("/api/state"); renderPicker(data); } catch {}
+  }
+
+  function showPicker(text = "") {
+    mySlot = null;
+    picker.classList.remove("hidden");
+    msg.textContent = text;
+    refreshPicker();
+  }
+
+  async function claim(slot, userGesture) {
+    const { ok, data } = await api("/api/claim", { slot, deviceId });
+    if (!ok) {
+      msg.textContent = data.error === "slot already taken" ? `Screen ${slot} is already in use by another device.` : (data.error || "Could not claim");
+      if (data.taken) renderPicker(data);
+      return false;
+    }
+    mySlot = slot;
+    total = data.total;
+    store.set("santa.slot", String(slot));
+    picker.classList.add("hidden");
+    return true;
+  }
+
+  // ---- State polling ----
+  setInterval(async () => {
+    if (mySlot == null) {
+      if (!picker.classList.contains("hidden")) refreshPicker();
+      return;
+    }
+    try { const { data } = await api("/api/state"); total = data.total; } catch {}
+  }, 3000);
+  setInterval(syncClock, 60000);
+
+  // ---- Snow ----
+  const canvas = $("snow"), ctx = canvas.getContext("2d");
+  let flakes = [], stars = [];
+  function resize() {
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+    const count = Math.round((innerWidth * innerHeight) / 9000);
+    flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+      r: (Math.random() * 2.2 + 0.6) * devicePixelRatio, s: Math.random() * 0.6 + 0.3, d: Math.random() * Math.PI * 2,
+    }));
+    stars = Array.from({ length: Math.round(count / 2) }, () => ({
+      x: Math.random() * canvas.width, y: Math.random() * canvas.height * 0.6,
+      r: (Math.random() * 1.2 + 0.4) * devicePixelRatio, d: Math.random() * Math.PI * 2,
+    }));
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  // ---- Animation loop ----
+  function frame() {
+    // Always schedule the next frame, so one bad frame can't freeze the animation.
+    requestAnimationFrame(frame);
+    const t = now() / 1000;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const st of stars) {
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t * 1.5 + st.d)})`;
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(244,247,255,0.85)";
+    for (const f of flakes) {
+      f.y += f.s * devicePixelRatio;
+      f.x += Math.sin(t + f.d) * 0.3 * devicePixelRatio;
+      if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // ---- Boot ----
+  (async () => {
+    await syncClock();
+    requestAnimationFrame(frame);
+    const wanted = Number(store.get("santa.slot"));
+    if (wanted && await claim(wanted, false)) return;
+    showPicker(msg.textContent);
+  })();
+})();
+</script>
+</body>
+</html>
