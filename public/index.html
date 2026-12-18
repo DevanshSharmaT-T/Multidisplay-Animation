@@ -263,13 +263,17 @@
     return true;
   }
 
-  // ---- State polling ----
+  // ---- Heartbeat / state polling ----
   setInterval(async () => {
     if (mySlot == null) {
       if (!picker.classList.contains("hidden")) refreshPicker();
       return;
     }
-    try { const { data } = await api("/api/state"); total = data.total; } catch {}
+    try {
+      const { ok, data } = await api("/api/heartbeat", { slot: mySlot, deviceId });
+      if (!ok) { store.del("santa.slot"); showPicker(`Screen ${mySlot} was taken by another device. Pick again.`); return; }
+      total = data.total;
+    } catch {}
   }, 3000);
   setInterval(syncClock, 60000);
 
