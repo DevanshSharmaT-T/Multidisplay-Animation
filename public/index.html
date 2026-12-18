@@ -21,6 +21,10 @@
   #snow { position: absolute; inset: 0; width: 100%; height: 100%; }
   #ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18vh;
     background: linear-gradient(#e8eeff, #c9d4f5); }
+  #moon { position: absolute; top: 8vh; right: 10vw; width: 11vh; height: 11vh; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fffbe6, #f0e2a8); box-shadow: 0 0 60px 10px rgba(255, 245, 200, .25); }
+  #town { position: absolute; left: 0; right: 0; bottom: 14vh; height: 16vh; background-repeat: repeat-x;
+    background-position: left bottom; background-size: auto 100%; }
   #santa { position: absolute; top: 0; height: 30vh; left: 0; will-change: transform; display: none; transform-origin: 50% 50%; }
   #santa svg { height: 100%; width: auto; display: block; overflow: visible; }
 
@@ -42,15 +46,19 @@
   #msg { min-height: 20px; margin-top: 14px; color: #ffb4b4; font-size: 14px; }
 
   #badge { position: fixed; left: 16px; top: 16px; z-index: 5; background: var(--panel); padding: 10px 14px; border-radius: 12px;
-    font-size: 14px; display: flex; gap: 12px; align-items: center; }
+    font-size: 14px; display: flex; gap: 12px; align-items: center; transition: opacity .6s; }
+  #badge.idle { opacity: 0; pointer-events: none; }
   #badge.hidden { display: none; }
   #badge button { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.3); border-radius: 8px;
     padding: 4px 10px; cursor: pointer; }
+  body.idle { cursor: none; }
 </style>
 </head>
 <body>
 <div id="scene">
   <canvas id="snow"></canvas>
+  <div id="moon"></div>
+  <div id="town"></div>
   <div id="ground"></div>
   <div id="santa">
     <svg id="rig" viewBox="-10 -75 780 235" xmlns="http://www.w3.org/2000/svg" aria-label="Santa flying in his sleigh">
@@ -79,9 +87,9 @@
         <path d="M150 -8 q9 -7 18 0 q-4 4 -9 3 q-5 1 -9 -3z" fill="#fff" stroke="#e6e6e6"/>
         <circle cx="176" cy="-16" r="5" fill="#e98a7a"/>
         <circle cx="168" cy="-26" r="3" fill="#1c1c1c"/>
-        <!-- hat -->
-        <path d="M138 -36 q-10 -34 -48 -26 q30 -40 76 -6 z" fill="#d42a2f"/>
-        <circle cx="88" cy="-62" r="9" fill="#fff"/>
+        <!-- hat, blown back by the wind -->
+        <g id="hatTip"><path d="M138 -36 q-10 -34 -48 -26 q30 -40 76 -6 z" fill="#d42a2f"/>
+          <circle cx="88" cy="-62" r="9" fill="#fff"/></g>
         <rect x="134" y="-44" width="54" height="13" rx="6" fill="#fff"/>
         <!-- sleigh body -->
         <path d="M10 118 L16 56 Q20 40 38 44 L92 62 Q120 68 150 64 L214 54 Q252 48 246 82 Q240 110 208 120 Z"
@@ -113,6 +121,7 @@
 <div id="badge" class="hidden">
   <span id="badgeText"></span>
   <button id="changeBtn" type="button">Change screen</button>
+  <button id="fsBtn" type="button">Fullscreen</button>
 </div>
 
 <script>
@@ -182,7 +191,7 @@
     $("reins").appendChild(rein);
     return { x, bob: q("bob"), legs: [q("farB"), q("farF"), q("nearB"), q("nearF")], glow: q("glow"), rein };
   });
-  const traces = $("traces");
+  const traces = $("traces"), hatTip = $("hatTip"), moon = $("moon");
 
   // Pose the team for time t (seconds). Driven by the shared clock so it matches across screens.
   function poseRig(t) {
@@ -204,6 +213,7 @@
       d.rein.setAttribute("x2", d.x + 122); d.rein.setAttribute("y2", DEER_Y + 20 + by);
     });
     traces.setAttribute("points", pts.join(" "));
+    hatTip.setAttribute("transform", `rotate(${Math.sin(t * 9) * 3} 138 -36)`);
   }
 
   async function api(path, payload) {
@@ -275,6 +285,10 @@
     picker.classList.add("hidden");
     badge.classList.remove("hidden");
     updateBadge();
+    poke();
+    if (userGesture && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
     return true;
   }
 
@@ -306,11 +320,32 @@
     if (mySlot != null) navigator.sendBeacon("/api/release", new Blob([JSON.stringify({ deviceId })], { type: "application/json" }));
   });
 
+  // ---- Idle hiding of controls ----
+  let idleTimer;
+  function poke() {
+    document.body.classList.remove("idle");
+    badge.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { document.body.classList.add("idle"); badge.classList.add("idle"); }, 4000);
+  }
+  ["mousemove", "keydown", "touchstart"].forEach((e) => addEventListener(e, poke));
   $("changeBtn").onclick = release;
+  $("fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+
+  // ---- Town silhouette (one tile, repeated across the bottom) ----
+  const townTile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">
+    <g fill="#141c45">
+      <path d="M10 120 L40 40 L70 120z"/><path d="M50 120 L75 60 L100 120z"/>
+      <path d="M110 120 V70 L150 40 L190 70 V120z"/><rect x="160" y="44" width="10" height="20"/>
+      <path d="M200 120 V82 L230 60 L260 82 V120z"/><path d="M265 120 L290 52 L315 120z"/>
+    </g>
+    <g fill="#ffd36b"><rect x="124" y="82" width="12" height="12"/><rect x="162" y="82" width="12" height="12"/>
+      <rect x="222" y="92" width="14" height="12"/></g></svg>`;
+  $("town").style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(townTile)}")`;
 
   // ---- Snow ----
   const canvas = $("snow"), ctx = canvas.getContext("2d");
-  let flakes = [], stars = [];
+  let flakes = [], stars = [], sparks = [];
   function resize() {
     canvas.width = innerWidth * devicePixelRatio;
     canvas.height = innerHeight * devicePixelRatio;
@@ -346,6 +381,9 @@
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     }
 
+    // One moon for the whole row: on the last screen.
+    moon.style.display = mySlot == null || mySlot === total ? "" : "none";
+
     if (mySlot != null && total > 0 && mySlot <= total) {
       poseRig(t);
 
@@ -367,9 +405,23 @@
       santa.style.display = visible ? "block" : "none";
       if (visible) {
         santa.style.transform = `translate(${localX}px, ${y}px) rotate(${tilt}deg)`;
+        // Stardust from the back of the sleigh.
+        const scale = sh / 235, rx = localX + 10 * scale, ry = y + (140 + 75) * scale;
+        for (let i = 0; i < 3; i++) {
+          sparks.push({ x: rx * devicePixelRatio, y: ry * devicePixelRatio,
+            vx: -(Math.random() * 1.5 + 0.5) * devicePixelRatio, vy: (Math.random() - 0.3) * devicePixelRatio,
+            life: 1, r: (Math.random() * 2 + 1) * devicePixelRatio });
+        }
       }
     } else {
       santa.style.display = "none";
+    }
+
+    sparks = sparks.filter((sp) => (sp.life -= 0.012) > 0);
+    for (const sp of sparks) {
+      sp.x += sp.vx; sp.y += sp.vy;
+      ctx.fillStyle = `rgba(255,${200 + Math.round(55 * sp.life)},120,${Math.max(sp.life, 0)})`;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r * sp.life, 0, Math.PI * 2); ctx.fill();
     }
   }
 
