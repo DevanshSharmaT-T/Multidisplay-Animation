@@ -47,7 +47,16 @@
   <canvas id="snow"></canvas>
   <div id="ground"></div>
   <div id="santa">
-    <svg id="rig" viewBox="-10 -75 290 235" xmlns="http://www.w3.org/2000/svg" aria-label="Santa flying in his sleigh">
+    <svg id="rig" viewBox="-10 -75 780 235" xmlns="http://www.w3.org/2000/svg" aria-label="Santa flying in his sleigh">
+      <defs>
+        <radialGradient id="noseGlow">
+          <stop offset="0" stop-color="#ff5a5a" stop-opacity=".9"/>
+          <stop offset="1" stop-color="#ff2a2a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- traces from the sleigh through each reindeer's harness (behind the reindeer) -->
+      <polyline id="traces" fill="none" stroke="#5a2b10" stroke-width="3"/>
+      <g id="deers"></g>
       <!-- sleigh + Santa -->
       <g id="sleigh">
         <!-- sack of presents -->
@@ -79,6 +88,8 @@
         <path d="M42 120 v20 M120 122 v18 M196 120 v20" stroke="#f2c230" stroke-width="5"/>
         <path d="M0 140 H232 q36 0 36 -28 q0 -15 -15 -15" fill="none" stroke="#f2c230" stroke-width="7" stroke-linecap="round"/>
       </g>
+      <!-- reins from Santa's hand to each reindeer (in front) -->
+      <g id="reins" stroke="#3a1a08" stroke-width="2" fill="none"></g>
     </svg>
   </div>
 </div>
@@ -98,8 +109,9 @@
   // ---- Tunables ----
   const PASS_SECONDS = 9;                              // time to cross one screen
   const GAP_SECONDS = 2;                               // pause after the last screen before looping
+  const GALLOP_SECONDS = 0.55;                           // one full reindeer leg cycle
   const RIG_HEIGHT = 0.30;                               // matches #santa height: 30vh
-  const RIG_ASPECT = 290 / 235;                          // #rig viewBox width / height
+  const RIG_ASPECT = 780 / 235;                          // #rig viewBox width / height
   const MARGIN = 0.8;                                    // screen-widths flown off-screen at each end
 
   // Per-tab storage: one PC often drives several monitors with one browser window each,
@@ -121,6 +133,66 @@
   const $ = (id) => document.getElementById(id);
   const picker = $("picker"), slotsEl = $("slots"), msg = $("msg");
   const santa = $("santa");
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  // ---- Build the reindeer team (3 in single file, Rudolph leads) ----
+  const DEER_X = [290, 440, 590], DEER_Y = 40, HAND = [218, 31], SLEIGH_FRONT = [250, 78];
+  const leg = (c) => `<path d="M0 0 q7 18 0 32 l-3 9" stroke="${c}" stroke-width="8" stroke-linecap="round" fill="none"/>
+    <rect x="-8" y="38" width="10" height="6" rx="2" fill="#2b1a0e"/>`;
+  const deers = DEER_X.map((x, i) => {
+    const rudolph = i === DEER_X.length - 1;
+    const g = document.createElementNS(SVGNS, "g");
+    g.setAttribute("transform", `translate(${x} ${DEER_Y})`);
+    g.innerHTML = `<g class="bob">
+      <g transform="translate(40 62)"><g class="farB">${leg("#6b4220")}</g></g>
+      <g transform="translate(104 60)"><g class="farF">${leg("#6b4220")}</g></g>
+      <ellipse cx="18" cy="46" rx="9" ry="5" fill="#f3e7d3"/>
+      <ellipse cx="66" cy="54" rx="46" ry="21" fill="#8b5a2b"/>
+      <ellipse cx="70" cy="66" rx="32" ry="8" fill="#c99a6b"/>
+      <path d="M94 48 Q106 30 118 14" stroke="#8b5a2b" stroke-width="18" stroke-linecap="round" fill="none"/>
+      <ellipse cx="126" cy="10" rx="15" ry="10" fill="#8b5a2b"/>
+      <ellipse cx="139" cy="14" rx="9" ry="7" fill="#9c6a3a"/>
+      ${rudolph ? `<circle cx="147" cy="13" r="16" fill="url(#noseGlow)" class="glow"/>` : ""}
+      <circle cx="147" cy="13" r="${rudolph ? 5 : 3.5}" fill="${rudolph ? "#ff2a2a" : "#2b1a0e"}"/>
+      <circle cx="128" cy="6" r="2" fill="#111"/>
+      <ellipse cx="114" cy="2" rx="7" ry="3" transform="rotate(-30 114 2)" fill="#7a4a24"/>
+      <path d="M120 0 q-6 -18 -20 -26 M111 -13 q-8 -2 -12 -10 M124 -2 q2 -20 14 -30 M131 -17 q8 -2 12 -10"
+            stroke="#e8d3a8" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M90 34 q9 20 0 42" stroke="#b3141b" stroke-width="7" fill="none"/>
+      <circle cx="94" cy="44" r="3.5" fill="#f2c230"/><circle cx="96" cy="56" r="3.5" fill="#f2c230"/>
+      <circle cx="94" cy="68" r="3.5" fill="#f2c230"/>
+      <g transform="translate(34 64)"><g class="nearB">${leg("#8b5a2b")}</g></g>
+      <g transform="translate(98 62)"><g class="nearF">${leg("#8b5a2b")}</g></g>
+    </g>`;
+    $("deers").appendChild(g);
+    const q = (c) => g.querySelector("." + c);
+    const rein = document.createElementNS(SVGNS, "line");
+    $("reins").appendChild(rein);
+    return { x, bob: q("bob"), legs: [q("farB"), q("farF"), q("nearB"), q("nearF")], glow: q("glow"), rein };
+  });
+  const traces = $("traces");
+
+  // Pose the team for time t (seconds). Driven by the shared clock so it matches across screens.
+  function poseRig(t) {
+    const pts = [SLEIGH_FRONT.join(",")];
+    deers.forEach((d, i) => {
+      const ph = (t / GALLOP_SECONDS + i * 0.33) * Math.PI * 2;
+      const g = Math.sin(ph);
+      const by = Math.cos(ph) * 5;
+      d.bob.setAttribute("transform", `translate(0 ${by})`);
+      // Flying gallop: front legs reach forward, back legs kick back.
+      const [farB, farF, nearB, nearF] = d.legs;
+      nearF.setAttribute("transform", `rotate(${-45 + g * 30})`);
+      farF.setAttribute("transform", `rotate(${-35 + g * 30})`);
+      nearB.setAttribute("transform", `rotate(${40 - g * 28})`);
+      farB.setAttribute("transform", `rotate(${30 - g * 28})`);
+      if (d.glow) d.glow.setAttribute("opacity", 0.6 + 0.4 * Math.sin(t * 6));
+      pts.push(`${d.x + 18},${DEER_Y + 56 + by}`, `${d.x + 92},${DEER_Y + 56 + by}`);
+      d.rein.setAttribute("x1", HAND[0]); d.rein.setAttribute("y1", HAND[1]);
+      d.rein.setAttribute("x2", d.x + 122); d.rein.setAttribute("y2", DEER_Y + 20 + by);
+    });
+    traces.setAttribute("points", pts.join(" "));
+  }
 
   async function api(path, payload) {
     const res = await fetch(path, payload ? {
@@ -240,6 +312,8 @@
     }
 
     if (mySlot != null && total > 0 && mySlot <= total) {
+      poseRig(t);
+
       // Position along the chain of screens, in "screen widths".
       const W = innerWidth, H = innerHeight;
       const sh = H * RIG_HEIGHT, sw = sh * RIG_ASPECT; // from CSS, valid even while hidden
