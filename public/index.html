@@ -21,6 +21,8 @@
   #snow { position: absolute; inset: 0; width: 100%; height: 100%; }
   #ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18vh;
     background: linear-gradient(#e8eeff, #c9d4f5); }
+  #moon { position: absolute; top: 8vh; right: 10vw; width: 11vh; height: 11vh; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fffbe6, #f0e2a8); box-shadow: 0 0 60px 10px rgba(255, 245, 200, .25); }
   #santa { position: absolute; top: 0; height: 30vh; left: 0; will-change: transform; display: none; transform-origin: 50% 50%; }
   #santa svg { height: 100%; width: auto; display: block; overflow: visible; }
 
@@ -51,6 +53,7 @@
 <body>
 <div id="scene">
   <canvas id="snow"></canvas>
+  <div id="moon"></div>
   <div id="ground"></div>
   <div id="santa">
     <svg id="rig" viewBox="-10 -75 780 235" xmlns="http://www.w3.org/2000/svg" aria-label="Santa flying in his sleigh">
@@ -182,7 +185,7 @@
     $("reins").appendChild(rein);
     return { x, bob: q("bob"), legs: [q("farB"), q("farF"), q("nearB"), q("nearF")], glow: q("glow"), rein };
   });
-  const traces = $("traces");
+  const traces = $("traces"), moon = $("moon");
 
   // Pose the team for time t (seconds). Driven by the shared clock so it matches across screens.
   function poseRig(t) {
@@ -345,6 +348,9 @@
       if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     }
+
+    // One moon for the whole row: on the last screen.
+    moon.style.display = mySlot == null || mySlot === total ? "" : "none";
 
     if (mySlot != null && total > 0 && mySlot <= total) {
       poseRig(t);
