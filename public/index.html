@@ -126,9 +126,10 @@
 
 <script>
 (() => {
-  // ---- Tunables ----
-  const PASS_SECONDS = 9;                              // time to cross one screen
-  const GAP_SECONDS = 2;                               // pause after the last screen before looping
+  // ---- Tunables (override with URL params: ?pass=8&gap=2&slot=3) ----
+  const params = new URLSearchParams(location.search);
+  const PASS_SECONDS = Number(params.get("pass")) || 9;  // time to cross one screen
+  const GAP_SECONDS = Number(params.get("gap")) || 2;    // pause after the last screen before looping
   const GALLOP_SECONDS = 0.55;                           // one full reindeer leg cycle
   const RIG_HEIGHT = 0.30;                               // matches #santa height: 30vh
   const RIG_ASPECT = 780 / 235;                          // #rig viewBox width / height
@@ -429,7 +430,7 @@
   (async () => {
     await syncClock();
     requestAnimationFrame(frame);
-    const wanted = Number(store.get("santa.slot"));
+    const wanted = Number(params.get("slot")) || Number(store.get("santa.slot"));
     if (wanted && await claim(wanted, false)) return;
     showPicker(msg.textContent);
   })();
