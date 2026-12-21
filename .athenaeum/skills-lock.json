@@ -1,0 +1,24 @@
+{
+  "lockfileVersion": 1,
+  "skills": {
+    "megacave": {
+      "source": {
+        "type": "registry",
+        "registry": "DevanshSharmaT-T/AI-Skill-Manager"
+      },
+      "version": "1.0.0",
+      "package": {
+        "url": "https://github.com/DevanshSharmaT-T/AI-Skill-Manager/releases/download/megacave%401.0.0/megacave-1.0.0.skillpkg",
+        "sha256": "a6d070bfad81a59e99b780ee305211193148f3e417a61111d1a4476a89479daa"
+      },
+      "scope": "project",
+      "installs": [
+        {
+          "agent": "claude-code",
+          "path": ".claude/skills/megacave",
+          "filesHash": "sha256:58c63d39c581ce67c16385cd591a2f7fa37e1815bc3af2337f78112472e1d8ad"
+        }
+      ]
+    }
+  }
+}
