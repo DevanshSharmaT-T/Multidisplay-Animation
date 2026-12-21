@@ -46,10 +46,12 @@
   #msg { min-height: 20px; margin-top: 14px; color: #ffb4b4; font-size: 14px; }
 
   #badge { position: fixed; left: 16px; top: 16px; z-index: 5; background: var(--panel); padding: 10px 14px; border-radius: 12px;
-    font-size: 14px; display: flex; gap: 12px; align-items: center; }
+    font-size: 14px; display: flex; gap: 12px; align-items: center; transition: opacity .6s; }
+  #badge.idle { opacity: 0; pointer-events: none; }
   #badge.hidden { display: none; }
   #badge button { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.3); border-radius: 8px;
     padding: 4px 10px; cursor: pointer; }
+  body.idle { cursor: none; }
 </style>
 </head>
 <body>
@@ -119,6 +121,7 @@
 <div id="badge" class="hidden">
   <span id="badgeText"></span>
   <button id="changeBtn" type="button">Change screen</button>
+  <button id="fsBtn" type="button">Fullscreen</button>
 </div>
 
 <script>
@@ -282,6 +285,10 @@
     picker.classList.add("hidden");
     badge.classList.remove("hidden");
     updateBadge();
+    poke();
+    if (userGesture && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
     return true;
   }
 
@@ -313,7 +320,17 @@
     if (mySlot != null) navigator.sendBeacon("/api/release", new Blob([JSON.stringify({ deviceId })], { type: "application/json" }));
   });
 
+  // ---- Idle hiding of controls ----
+  let idleTimer;
+  function poke() {
+    document.body.classList.remove("idle");
+    badge.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { document.body.classList.add("idle"); badge.classList.add("idle"); }, 4000);
+  }
+  ["mousemove", "keydown", "touchstart"].forEach((e) => addEventListener(e, poke));
   $("changeBtn").onclick = release;
+  $("fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 
   // ---- Town silhouette (one tile, repeated across the bottom) ----
   const townTile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">
