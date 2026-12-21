@@ -23,6 +23,8 @@
     background: linear-gradient(#e8eeff, #c9d4f5); }
   #moon { position: absolute; top: 8vh; right: 10vw; width: 11vh; height: 11vh; border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #fffbe6, #f0e2a8); box-shadow: 0 0 60px 10px rgba(255, 245, 200, .25); }
+  #town { position: absolute; left: 0; right: 0; bottom: 14vh; height: 16vh; background-repeat: repeat-x;
+    background-position: left bottom; background-size: auto 100%; }
   #santa { position: absolute; top: 0; height: 30vh; left: 0; will-change: transform; display: none; transform-origin: 50% 50%; }
   #santa svg { height: 100%; width: auto; display: block; overflow: visible; }
 
@@ -54,6 +56,7 @@
 <div id="scene">
   <canvas id="snow"></canvas>
   <div id="moon"></div>
+  <div id="town"></div>
   <div id="ground"></div>
   <div id="santa">
     <svg id="rig" viewBox="-10 -75 780 235" xmlns="http://www.w3.org/2000/svg" aria-label="Santa flying in his sleigh">
@@ -310,6 +313,17 @@
   });
 
   $("changeBtn").onclick = release;
+
+  // ---- Town silhouette (one tile, repeated across the bottom) ----
+  const townTile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">
+    <g fill="#141c45">
+      <path d="M10 120 L40 40 L70 120z"/><path d="M50 120 L75 60 L100 120z"/>
+      <path d="M110 120 V70 L150 40 L190 70 V120z"/><rect x="160" y="44" width="10" height="20"/>
+      <path d="M200 120 V82 L230 60 L260 82 V120z"/><path d="M265 120 L290 52 L315 120z"/>
+    </g>
+    <g fill="#ffd36b"><rect x="124" y="82" width="12" height="12"/><rect x="162" y="82" width="12" height="12"/>
+      <rect x="222" y="92" width="14" height="12"/></g></svg>`;
+  $("town").style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(townTile)}")`;
 
   // ---- Snow ----
   const canvas = $("snow"), ctx = canvas.getContext("2d");
