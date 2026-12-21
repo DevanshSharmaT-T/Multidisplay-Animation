@@ -328,7 +328,7 @@
 
   // ---- Snow ----
   const canvas = $("snow"), ctx = canvas.getContext("2d");
-  let flakes = [], stars = [];
+  let flakes = [], stars = [], sparks = [];
   function resize() {
     canvas.width = innerWidth * devicePixelRatio;
     canvas.height = innerHeight * devicePixelRatio;
@@ -388,9 +388,23 @@
       santa.style.display = visible ? "block" : "none";
       if (visible) {
         santa.style.transform = `translate(${localX}px, ${y}px) rotate(${tilt}deg)`;
+        // Stardust from the back of the sleigh.
+        const scale = sh / 235, rx = localX + 10 * scale, ry = y + (140 + 75) * scale;
+        for (let i = 0; i < 3; i++) {
+          sparks.push({ x: rx * devicePixelRatio, y: ry * devicePixelRatio,
+            vx: -(Math.random() * 1.5 + 0.5) * devicePixelRatio, vy: (Math.random() - 0.3) * devicePixelRatio,
+            life: 1, r: (Math.random() * 2 + 1) * devicePixelRatio });
+        }
       }
     } else {
       santa.style.display = "none";
+    }
+
+    sparks = sparks.filter((sp) => (sp.life -= 0.012) > 0);
+    for (const sp of sparks) {
+      sp.x += sp.vx; sp.y += sp.vy;
+      ctx.fillStyle = `rgba(255,${200 + Math.round(55 * sp.life)},120,${Math.max(sp.life, 0)})`;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r * sp.life, 0, Math.PI * 2); ctx.fill();
     }
   }
 
