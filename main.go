@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"sort"
@@ -106,6 +107,18 @@ func releaseDevice(deviceID string) {
 	}
 }
 
+// lanIPs lists this machine's IPv4 addresses that other devices on the network can reach.
+func lanIPs() []string {
+	var ips []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() && ipn.IP.To4() != nil {
+			ips = append(ips, ipn.IP.String())
+		}
+	}
+	return ips
+}
+
 func main() {
 	mux := http.NewServeMux()
 
@@ -172,6 +185,10 @@ func main() {
 	mux.Handle("/", http.FileServerFS(static))
 
 	port := strconv.Itoa(envInt("PORT", 8080))
-	log.Printf("Santa Walk listening on http://localhost:%s/", port)
+	log.Printf("Santa Walk listening on all interfaces, port %s. Open one of these on each monitor:", port)
+	log.Printf("  http://localhost:%s/", port)
+	for _, ip := range lanIPs() {
+		log.Printf("  http://%s:%s/", ip, port)
+	}
 	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, mux))
 }
