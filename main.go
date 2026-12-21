@@ -88,6 +88,10 @@ func readReq(r *http.Request) slotReq {
 func main() {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /api/time", func(w http.ResponseWriter, r *http.Request) {
+		sendJSON(w, 200, map[string]int64{"serverTime": nowMs()})
+	})
+
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
