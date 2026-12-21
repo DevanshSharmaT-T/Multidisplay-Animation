@@ -1,17 +1,52 @@
-// Santa Walk — single-binary server for the multi-monitor wallpaper page.
+// Santa Walk — single-binary coordination server.
+// Each monitor opens http://<host>:<PORT>/ and claims a screen slot (1..n).
+// A slot held by one device cannot be claimed by another.
 package main
 
 import (
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
+	"sync"
+	"time"
 )
 
 //go:embed public
 var publicFS embed.FS
+
+type holder struct {
+	deviceID string
+	lastSeen time.Time
+}
+
+type takenSlot struct {
+	Slot     int    `json:"slot"`
+	DeviceID string `json:"deviceId"`
+}
+
+type stateResp struct {
+	Error      string      `json:"error,omitempty"`
+	Taken      []takenSlot `json:"taken"`
+	Total      int         `json:"total"`
+	MaxSlots   int         `json:"maxSlots"`
+	ServerTime int64       `json:"serverTime"`
+}
+
+type slotReq struct {
+	Slot     int    `json:"slot"`
+	DeviceID string `json:"deviceId"`
+}
+
+var (
+	mu       sync.Mutex
+	slots    = map[int]*holder{} // slot number -> holder
+	maxSlots = envInt("MAX_SLOTS", 16)
+)
 
 func envInt(key string, def int) int {
 	if n, err := strconv.Atoi(os.Getenv(key)); err == nil && n > 0 {
@@ -20,8 +55,62 @@ func envInt(key string, def int) int {
 	return def
 }
 
+func nowMs() int64 { return time.Now().UnixMilli() }
+
+// snapshot must be called with mu held.
+func snapshot() stateResp {
+	taken := make([]takenSlot, 0, len(slots))
+	for s, h := range slots {
+		taken = append(taken, takenSlot{s, h.deviceID})
+	}
+	sort.Slice(taken, func(i, j int) bool { return taken[i].Slot < taken[j].Slot })
+	// The flight spans 1..highest claimed slot, so screens can be added in order.
+	total := 0
+	if len(taken) > 0 {
+		total = taken[len(taken)-1].Slot
+	}
+	return stateResp{Taken: taken, Total: total, MaxSlots: maxSlots, ServerTime: nowMs()}
+}
+
+func sendJSON(w http.ResponseWriter, code int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(body)
+}
+
+func readReq(r *http.Request) slotReq {
+	var req slotReq
+	json.NewDecoder(r.Body).Decode(&req)
+	return req
+}
+
 func main() {
 	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		sendJSON(w, 200, snapshot())
+	})
+
+	mux.HandleFunc("POST /api/claim", func(w http.ResponseWriter, r *http.Request) {
+		req := readReq(r)
+		if req.DeviceID == "" || req.Slot < 1 || req.Slot > maxSlots {
+			sendJSON(w, 400, map[string]string{"error": "invalid slot or deviceId"})
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if h, ok := slots[req.Slot]; ok && h.deviceID != req.DeviceID {
+			st := snapshot()
+			st.Error = "slot already taken"
+			sendJSON(w, 409, st)
+			return
+		}
+		slots[req.Slot] = &holder{req.DeviceID, time.Now()}
+		sendJSON(w, 200, snapshot())
+	})
 
 	static, _ := fs.Sub(publicFS, "public")
 	mux.Handle("/", http.FileServerFS(static))
