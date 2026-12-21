@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa Walk</title>
+<style>
+  :root {
+    --sky-top: #0b1033;
+    --sky-bottom: #2a3a78;
+    --snow: #f4f7ff;
+    --panel: rgba(10, 14, 40, 0.88);
+    --accent: #e23b3b;
+    --text: #eef1ff;
+    --muted: #8f97c4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky-top); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #scene { position: fixed; inset: 0; background: linear-gradient(var(--sky-top), var(--sky-bottom) 75%); }
+  #snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #ground { position: absolute; left: 0; right: 0; bottom: 0; height: 18vh;
+    background: linear-gradient(#e8eeff, #c9d4f5); }
+</style>
+</head>
+<body>
+<div id="scene">
+  <canvas id="snow"></canvas>
+  <div id="ground"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const now = () => Date.now();
+
+  // ---- Snow ----
+  const canvas = $("snow"), ctx = canvas.getContext("2d");
+  let flakes = [], stars = [];
+  function resize() {
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+    const count = Math.round((innerWidth * innerHeight) / 9000);
+    flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+      r: (Math.random() * 2.2 + 0.6) * devicePixelRatio, s: Math.random() * 0.6 + 0.3, d: Math.random() * Math.PI * 2,
+    }));
+    stars = Array.from({ length: Math.round(count / 2) }, () => ({
+      x: Math.random() * canvas.width, y: Math.random() * canvas.height * 0.6,
+      r: (Math.random() * 1.2 + 0.4) * devicePixelRatio, d: Math.random() * Math.PI * 2,
+    }));
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  // ---- Animation loop ----
+  function frame() {
+    // Always schedule the next frame, so one bad frame can't freeze the animation.
+    requestAnimationFrame(frame);
+    const t = now() / 1000;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const st of stars) {
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(t * 1.5 + st.d)})`;
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(244,247,255,0.85)";
+    for (const f of flakes) {
+      f.y += f.s * devicePixelRatio;
+      f.x += Math.sin(t + f.d) * 0.3 * devicePixelRatio;
+      if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
