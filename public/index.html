@@ -144,7 +144,9 @@
   };
 
   // A fresh id per page load, so a duplicated tab (which copies sessionStorage) can't share it.
+  // The slot is released on pagehide and the remembered slot is reclaimed after a reload.
   const deviceId = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
+  let pendingSlot = null, pendingUntil = 0; // slot to keep retrying after a reload
 
   let mySlot = null;
   let total = 0;
@@ -274,6 +276,7 @@
   }
 
   async function claim(slot, userGesture) {
+    if (userGesture) pendingSlot = null;
     const { ok, data } = await api("/api/claim", { slot, deviceId });
     if (!ok) {
       msg.textContent = data.error === "slot already taken" ? `Screen ${slot} is already in use by another device.` : (data.error || "Could not claim");
@@ -281,6 +284,7 @@
       return false;
     }
     mySlot = slot;
+    pendingSlot = null;
     total = data.total;
     store.set("santa.slot", String(slot));
     picker.classList.add("hidden");
@@ -306,6 +310,8 @@
   // ---- Heartbeat / state polling ----
   setInterval(async () => {
     if (mySlot == null) {
+      // After a reload the old page's hold may linger until it goes stale; keep trying for a while.
+      if (pendingSlot && Date.now() < pendingUntil) { await claim(pendingSlot, false).catch(() => {}); return; }
       if (!picker.classList.contains("hidden")) refreshPicker();
       return;
     }
@@ -432,6 +438,7 @@
     requestAnimationFrame(frame);
     const wanted = Number(params.get("slot")) || Number(store.get("santa.slot"));
     if (wanted && await claim(wanted, false)) return;
+    if (wanted) { pendingSlot = wanted; pendingUntil = Date.now() + 20000; }
     showPicker(msg.textContent);
   })();
 })();
