@@ -1,6 +1,7 @@
 // Santa Walk — single-binary coordination server.
 // Each monitor opens http://<host>:<PORT>/ and claims a screen slot (1..n).
-// A slot held by one device cannot be claimed by another until its heartbeat goes stale.
+// A slot held by one device cannot be claimed by another until it is released
+// or its heartbeat goes stale.
 package main
 
 import (
@@ -97,6 +98,14 @@ func readReq(r *http.Request) slotReq {
 	return req
 }
 
+func releaseDevice(deviceID string) {
+	for s, h := range slots {
+		if h.deviceID == deviceID {
+			delete(slots, s)
+		}
+	}
+}
+
 func main() {
 	mux := http.NewServeMux()
 
@@ -125,6 +134,8 @@ func main() {
 			sendJSON(w, 409, st)
 			return
 		}
+		// A device owns at most one slot.
+		releaseDevice(req.DeviceID)
 		slots[req.Slot] = &holder{req.DeviceID, time.Now()}
 		sendJSON(w, 200, snapshot())
 	})
@@ -146,6 +157,14 @@ func main() {
 		default:
 			h.lastSeen = time.Now()
 		}
+		sendJSON(w, 200, snapshot())
+	})
+
+	mux.HandleFunc("POST /api/release", func(w http.ResponseWriter, r *http.Request) {
+		req := readReq(r)
+		mu.Lock()
+		defer mu.Unlock()
+		releaseDevice(req.DeviceID)
 		sendJSON(w, 200, snapshot())
 	})
 
